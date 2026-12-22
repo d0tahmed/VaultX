@@ -140,7 +140,7 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     setState(() {
       _typed = '';
       _passphrase.clear();
-      _bad = result == UnlockResult.wrong;
+      _bad = result == UnlockResult.wrong || result == UnlockResult.failed;
       _message = switch (result) {
         UnlockResult.wrong when left <= 3 && erases =>
           'Wrong $secret. ${tries(left)} left before the vault is erased.',
@@ -153,6 +153,7 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
           'Too many mismatches. Enter your $secret.',
         UnlockResult.unavailable =>
           'The phone\'s keystore did not answer. Try again.',
+        UnlockResult.failed => 'Something went wrong. ${tries(left)} left.',
         _ => null,
       };
     });

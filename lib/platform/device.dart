@@ -161,7 +161,7 @@ class Device implements AttemptGate, SteadyClock {
           'message': message,
           'rounds': rounds,
         });
-        return answer!;
+        return _own(answer!);
       });
 
   @override
@@ -236,7 +236,10 @@ class Device implements AttemptGate, SteadyClock {
           uri: item['uri']! as String,
           name: item['name'] as String? ?? '',
           mimeType: item['mime'] as String? ?? 'application/octet-stream',
-          thumbnail: item['thumbnail'] as Uint8List?,
+          thumbnail: switch (item['thumbnail']) {
+            final Uint8List bytes => _own(bytes),
+            _ => null,
+          },
           durationMs: item['duration'] as int?,
         ),
     ];
@@ -253,7 +256,7 @@ class Device implements AttemptGate, SteadyClock {
           'handle': handle,
         });
         if (piece == null || piece.isEmpty) return;
-        yield piece;
+        yield _own(piece);
       }
     } finally {
       await _channel.invokeMethod<void>('stream.close', {'handle': handle});
@@ -325,7 +328,8 @@ class Device implements AttemptGate, SteadyClock {
   /// Takes one front-camera photo into memory. Null if that is not possible.
   Future<Uint8List?> takePhoto() async {
     try {
-      return await _channel.invokeMethod<Uint8List>('camera.shoot');
+      final photo = await _channel.invokeMethod<Uint8List>('camera.shoot');
+      return photo == null ? null : _own(photo);
     } on PlatformException {
       return null;
     }
@@ -336,11 +340,10 @@ class Device implements AttemptGate, SteadyClock {
   Future<Map<String, Object?>> _map(String method) async =>
       (await _channel.invokeMapMethod<String, Object?>(method))!;
 
-  static SecureKey _secure(Uint8List bytes) {
-    try {
-      return SecureKey.fromList(SodiumContext.instance.sodium, bytes);
-    } finally {
-      bytes.fillRange(0, bytes.length, 0);
-    }
-  }
+  /// Flutter hands out what arrives from Android as read-only memory. Everything
+  /// past this class expects to be able to overwrite its bytes after use.
+  static Uint8List _own(Uint8List received) => Uint8List.fromList(received);
+
+  static SecureKey _secure(Uint8List received) =>
+      SecureKey.fromList(SodiumContext.instance.sodium, received);
 }

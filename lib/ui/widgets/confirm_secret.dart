@@ -47,6 +47,9 @@ class _ConfirmFormState extends State<_ConfirmForm> {
           'Wrong. ${tries(vault.lockState?.attemptsLeft ?? 0)} left.',
         UnlockResult.waiting =>
           'Wait ${clock(vault.waitLeft)} before the next try.',
+        UnlockResult.failed =>
+          'Something went wrong. '
+              '${tries(vault.lockState?.attemptsLeft ?? 0)} left.',
         _ => 'The phone\'s keystore did not answer. Try again.',
       },
     );

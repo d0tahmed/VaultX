@@ -27,13 +27,19 @@ final class Bench {
   Bench._(this.root, this.gate, this.clock, this.preferences, this.service);
 
   final Directory root;
+
+  /// Unused when [open] was given a keystore of its own.
   final InMemoryAttemptGate gate;
   final FakeClock clock;
   final Preferences preferences;
   final VaultService service;
   late RecoveryCode recovery;
 
-  static Future<Bench> open({int attempts = 3, int waitingFrom = 99}) async {
+  static Future<Bench> open({
+    int attempts = 3,
+    int waitingFrom = 99,
+    AttemptGate? keystore,
+  }) async {
     final root = Directory.systemTemp.createTempSync('vaultx_test');
     final gate = InMemoryAttemptGate();
     final clock = FakeClock();
@@ -45,7 +51,7 @@ final class Bench {
       preferences,
       VaultService(
         root: root,
-        gate: gate,
+        gate: keystore ?? gate,
         clock: clock,
         preferences: preferences,
         attempts: attempts,

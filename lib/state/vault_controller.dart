@@ -64,6 +64,9 @@ enum UnlockResult {
   biometricsLockedOut,
   biometricsChanged,
   unavailable,
+
+  /// Something broke that should not have.
+  failed,
 }
 
 /// Drives the vault for the interface: what is open, and when it locks.
@@ -262,6 +265,13 @@ class VaultController extends ChangeNotifier with WidgetsBindingObserver {
     } on CryptoFailure {
       _phase = Phase.broken;
       return UnlockResult.unavailable;
+    } catch (error, stack) {
+      // A bug, but the keypad must stay usable. The try it cost is gone.
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack, library: 'VaultX'),
+      );
+      await _refreshLock();
+      return UnlockResult.failed;
     } finally {
       _working = false;
       notifyListeners();
