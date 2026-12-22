@@ -106,11 +106,13 @@ app.*.map.json
 migrate_working_dir/
 
 # ─────────────────────────────────────────────
-# Project-specific (archives, temp files)
+# Project-specific
 # ─────────────────────────────────────────────
 *.zip
-_stitch_secure_ui/
-# Signing material — never commit
+*.apk
+*.aab
+/symbols/
+tool/dial/node_modules/
+# Signing material: never commit
 android/key.properties
-*.jks
-*.keystore
+*.p12

@@ -141,8 +141,7 @@ void main() {
 
   group('raw-key envelopes', () {
     test('round-trip', () {
-      final key = SodiumContext.instance.sodium.crypto
-          .aeadXChaCha20Poly1305IETF
+      final key = SodiumContext.instance.sodium.crypto.aeadXChaCha20Poly1305IETF
           .keygen();
       addTearDown(key.dispose);
       final sealed = SecureEnvelope.sealWithKey(
@@ -156,8 +155,7 @@ void main() {
     });
 
     test('a password envelope cannot be opened as a raw-key envelope', () {
-      final key = SodiumContext.instance.sodium.crypto
-          .aeadXChaCha20Poly1305IETF
+      final key = SodiumContext.instance.sodium.crypto.aeadXChaCha20Poly1305IETF
           .keygen();
       addTearDown(key.dispose);
       final sealed = SecureEnvelope.sealWithPassword(

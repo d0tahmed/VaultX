@@ -1,81 +1,46 @@
-# Contributing to VaultX
+# Contributing
 
-Thank you for your interest in contributing to VaultX! This document provides guidelines and instructions for contributing.
+Bug reports and pull requests are welcome. Security problems go through
+[SECURITY.md](SECURITY.md), not a public issue.
 
----
+## Reporting a bug
 
-## 🚀 Getting Started
+Say which phone and Android version you use, which version of VaultX, what you
+did, and what happened. Please do not post screenshots of your own vault.
 
-1. **Fork** the repository on GitHub
-2. **Clone** your fork locally:
-   ```bash
-   git clone https://github.com/YOUR_USERNAME/VaultX.git
-   cd VaultX
-   ```
-3. **Install** dependencies:
-   ```bash
-   flutter pub get
-   ```
-4. **Create** a feature branch:
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
+## Making a change
 
----
-
-## 📐 Code Guidelines
-
-### Style
-- Follow the [Dart Style Guide](https://dart.dev/effective-dart/style)
-- Run `flutter analyze` before submitting — ensure zero warnings
-- Use the existing design system tokens from `lib/theme/app_theme.dart`
-
-### Commit Messages
-Use [Conventional Commits](https://www.conventionalcommits.org/) format:
-
-```
-feat: add biometric fallback for older devices
-fix: resolve clipboard wipe race condition
-docs: update security architecture diagram
-refactor: extract encryption logic to service layer
+```bash
+flutter pub get
+dart analyze lib test
+flutter test
 ```
 
-### Security
-- **Never** log sensitive data (PINs, keys, passwords) — even in debug mode
-- **Always** use `VaultProvider.wipeMemory()` patterns when handling plaintext
-- **Test** on a physical device for biometric and camera features
+Both have to pass. Keep a pull request to one subject and explain why the change
+is needed. For anything larger than a fix, open an issue first.
 
----
+A few rules follow from what this app is:
 
-## 🔄 Pull Request Process
+- No decision about access may rest on a value that code could simply return.
+  If the vault should not open, the key must be missing.
+- Cryptography comes from libsodium or the Android keystore. Nothing home-made.
+- Never log a secret, not even in a debug build.
+- Keep secrets as bytes and overwrite them. A Dart `String` cannot be wiped.
+- An error must never look like good news. "Could not check" is not "no leaks".
+- No analytics, no crash reporting, and no dependency that is not free software.
+- A change to a file format needs a new version number and a test that reads the
+  old one.
 
-1. **Update** documentation if your changes affect the public API or user-facing behavior
-2. **Ensure** `flutter analyze` passes with no issues
-3. **Describe** your changes clearly in the PR description
-4. **Link** any related issues using `Fixes #123` or `Closes #123`
+## Where things are
 
----
+| | |
+| :--- | :--- |
+| `lib/crypto` | Keys, the PIN lock, file encryption |
+| `lib/services` | The vault on disk, backups, the leak check |
+| `lib/state` | When the vault opens and locks |
+| `lib/ui` | Screens |
+| `android/app/src/main/kotlin` | Keystore, biometrics, media, camera |
+| `tool/dial` | The 3D lock, in three.js |
+| `tool/icon` | The launcher icon |
 
-## 🐛 Reporting Bugs
-
-When reporting bugs, please include:
-- Device model and Android version
-- Flutter version (`flutter --version`)
-- Steps to reproduce
-- Expected vs. actual behavior
-- Screenshots or screen recordings if applicable
-
----
-
-## 💡 Feature Requests
-
-Feature requests are welcome! Please open an issue with:
-- A clear description of the feature
-- The problem it solves
-- Any mockups or examples if applicable
-
----
-
-## 📄 License
-
-By contributing to VaultX, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+By contributing you agree to publish your work under the [MIT licence](LICENSE).

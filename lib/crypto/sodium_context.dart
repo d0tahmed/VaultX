@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:sodium/sodium_sumo.dart';
 
 /// Process-wide libsodium handle.
@@ -43,5 +45,21 @@ final class SodiumContext {
       );
     }
     return held;
+  }
+
+  /// Runs [work] on another isolate with libsodium ready to use.
+  ///
+  /// The new isolate borrows this one's handle. Calling [ensureInitialised]
+  /// there instead would initialise the native library a second time, which
+  /// crashes the process.
+  static Future<T> runIsolated<T>(
+    FutureOr<T> Function(List<SecureKey> keys) work, {
+    List<SecureKey> secureKeys = const [],
+  }) {
+    final sodium = instance.sodium;
+    return sodium.runIsolated<T>((keys, _) {
+      _instance ??= SodiumContext._(sodium);
+      return work(keys);
+    }, secureKeys: secureKeys);
   }
 }

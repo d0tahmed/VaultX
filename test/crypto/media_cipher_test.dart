@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,176 +13,145 @@ import '_support.dart';
 void main() {
   setUpAll(initCrypto);
 
+  const chunk = 1024;
+  const sealedChunk = chunk + MediaCipher.tagLength;
+
   late Directory work;
   late SecureKey key;
 
   setUp(() {
     work = Directory.systemTemp.createTempSync('vaultx_media_test');
-    key = SodiumContext.instance.sodium.crypto.secretStream.keygen();
+    key = SodiumContext.instance.sodium.secureRandom(32);
   });
-
   tearDown(() {
     key.dispose();
-    if (work.existsSync()) work.deleteSync(recursive: true);
+    work.deleteSync(recursive: true);
   });
 
-  File plainFile(String name, Uint8List bytes) =>
-      File('${work.path}/$name')..writeAsBytesSync(bytes);
-
-  Future<Uint8List> roundTrip(Uint8List input, {int? chunkSize}) async {
-    final source = plainFile('in.bin', input);
-    final encrypted = File('${work.path}/out.vxm');
-    await MediaCipher.encryptFile(
-      source: source,
-      destination: encrypted,
+  Future<File> seal(Uint8List content, {int pieces = 700}) async {
+    final file = File('${work.path}/${Random().nextInt(1 << 30)}.vxm');
+    final length = await MediaCipher.encrypt(
+      source: Stream.fromIterable([
+        for (var at = 0; at < content.length; at += pieces)
+          content.sublist(at, min(at + pieces, content.length)),
+      ]),
+      destination: file,
       fileKey: key,
-      chunkSize: chunkSize ?? MediaCipher.defaultChunkSize,
+      chunkSize: chunk,
     );
-    return MediaCipher.decryptToMemory(source: encrypted, fileKey: key);
+    expect(length, content.length);
+    return file;
   }
 
-  test('round-trips a small file', () async {
-    final input = filledBytes(1234);
-    expect(await roundTrip(input), input);
-  });
+  Future<Uint8List> openAll(File file) async {
+    final reader = await MediaReader.open(file: file, fileKey: key);
+    try {
+      return await reader.read(0, reader.length);
+    } finally {
+      await reader.close();
+    }
+  }
 
-  test('round-trips an empty file', () async {
-    expect(await roundTrip(Uint8List(0)), isEmpty);
-  });
+  for (final size in [0, 1, chunk - 1, chunk, chunk + 1, 3 * chunk, 10000]) {
+    test('round-trips $size bytes', () async {
+      final content = filledBytes(size);
+      expect(await openAll(await seal(content)), content);
+    });
+  }
 
-  test('round-trips a file spanning many chunks', () async {
-    final input = filledBytes(5000);
-    expect(await roundTrip(input, chunkSize: 1024), input);
-  });
-
-  test('round-trips a file that is an exact multiple of the chunk size',
-      () async {
-    final input = filledBytes(4096);
-    expect(await roundTrip(input, chunkSize: 1024), input);
-  });
-
-  test('the ciphertext does not contain the plaintext', () async {
-    final input = bytesOf('SUPER SECRET MARKER STRING');
-    final source = plainFile('in.bin', input);
-    final encrypted = File('${work.path}/out.vxm');
-    await MediaCipher.encryptFile(
-      source: source,
-      destination: encrypted,
+  test('reads any range, in any order', () async {
+    final content = filledBytes(20 * chunk + 37);
+    final reader = await MediaReader.open(
+      file: await seal(content),
       fileKey: key,
     );
-    final onDisk = encrypted.readAsBytesSync();
-    expect(
-      String.fromCharCodes(onDisk).contains('SUPER SECRET MARKER'),
-      isFalse,
-    );
+    addTearDown(reader.close);
+    final random = Random(7);
+    final reads = [
+      for (var i = 0; i < 200; i++)
+        (random.nextInt(content.length), 1 + random.nextInt(4 * chunk)),
+    ];
+    final results = await Future.wait([
+      for (final (offset, count) in reads) reader.read(offset, count),
+    ]);
+    for (final (i, (offset, count)) in reads.indexed) {
+      expect(
+        results[i],
+        content.sublist(offset, min(offset + count, content.length)),
+      );
+    }
+    expect(await reader.read(content.length, 10), isEmpty);
   });
 
-  test('rejects a wrong key', () async {
-    final source = plainFile('in.bin', filledBytes(2000));
-    final encrypted = File('${work.path}/out.vxm');
-    await MediaCipher.encryptFile(
-      source: source,
-      destination: encrypted,
-      fileKey: key,
+  test('a file cut at a chunk boundary is refused before any read', () async {
+    final file = await seal(filledBytes(5 * chunk));
+    final bytes = file.readAsBytesSync();
+    file.writeAsBytesSync(
+      bytes.sublist(0, MediaCipher.headerLength + 3 * sealedChunk),
     );
-    final other = SodiumContext.instance.sodium.crypto.secretStream.keygen();
+    await expectLater(openAll(file), throwsA(isA<AuthenticationFailure>()));
+  });
+
+  test('swapped chunks are refused', () async {
+    final file = await seal(filledBytes(5 * chunk));
+    final bytes = file.readAsBytesSync();
+    const first = MediaCipher.headerLength;
+    const second = first + sealedChunk;
+    final held = bytes.sublist(first, second);
+    bytes.setRange(first, second, bytes.sublist(second, second + sealedChunk));
+    bytes.setRange(second, second + sealedChunk, held);
+    file.writeAsBytesSync(bytes);
+    await expectLater(openAll(file), throwsA(isA<AuthenticationFailure>()));
+  });
+
+  test('a flipped bit anywhere is refused', () async {
+    final file = await seal(filledBytes(3 * chunk));
+    final bytes = file.readAsBytesSync();
+    for (final at in [14, 30, 1500, bytes.length - 1]) {
+      final broken = Uint8List.fromList(bytes)..[at] ^= 4;
+      file.writeAsBytesSync(broken);
+      await expectLater(openAll(file), throwsA(isA<AuthenticationFailure>()));
+    }
+  });
+
+  test('another file key does not open it', () async {
+    final file = await seal(filledBytes(100));
+    final other = SodiumContext.instance.sodium.secureRandom(32);
     addTearDown(other.dispose);
     await expectLater(
-      MediaCipher.decryptToMemory(source: encrypted, fileKey: other),
-      throwsA(anything),
+      MediaReader.open(file: file, fileKey: other),
+      throwsA(isA<AuthenticationFailure>()),
     );
   });
 
-  test('detects a flipped bit', () async {
-    final source = plainFile('in.bin', filledBytes(2000));
-    final encrypted = File('${work.path}/out.vxm');
-    await MediaCipher.encryptFile(
-      source: source,
-      destination: encrypted,
+  test('a header asking for a huge chunk is refused', () async {
+    final file = await seal(filledBytes(100));
+    final bytes = file.readAsBytesSync();
+    ByteData.sublistView(bytes).setUint32(8, 1 << 30, Endian.little);
+    file.writeAsBytesSync(bytes);
+    await expectLater(openAll(file), throwsA(isA<UnsupportedEnvelope>()));
+  });
+
+  test('an interrupted import leaves nothing behind', () async {
+    final file = File('${work.path}/never.vxm');
+    Stream<List<int>> failing() async* {
+      yield filledBytes(5000);
+      throw const FileSystemException('pulled out');
+    }
+
+    await expectLater(
+      MediaCipher.encrypt(source: failing(), destination: file, fileKey: key),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(work.listSync(), isEmpty);
+  });
+
+  test('a closed reader refuses to read', () async {
+    final reader = await MediaReader.open(
+      file: await seal(filledBytes(100)),
       fileKey: key,
     );
-    final bytes = encrypted.readAsBytesSync();
-    bytes[MediaCipher.headerLength + 40] ^= 0x01;
-    encrypted.writeAsBytesSync(bytes);
-    await expectLater(
-      MediaCipher.decryptToMemory(source: encrypted, fileKey: key),
-      throwsA(anything),
-    );
-  });
-
-  test('detects truncation', () async {
-    final source = plainFile('in.bin', filledBytes(5000));
-    final encrypted = File('${work.path}/out.vxm');
-    await MediaCipher.encryptFile(
-      source: source,
-      destination: encrypted,
-      fileKey: key,
-      chunkSize: 1024,
-    );
-    final bytes = encrypted.readAsBytesSync();
-    final aBytes = SodiumContext.instance.sodium.crypto.secretStream.aBytes;
-    encrypted.writeAsBytesSync(
-      Uint8List.sublistView(bytes, 0, bytes.length - (1024 + aBytes)),
-    );
-    await expectLater(
-      MediaCipher.decryptToMemory(source: encrypted, fileKey: key),
-      throwsA(anything),
-    );
-  });
-
-  test('rejects a file that is not VaultX media', () async {
-    final foreign = plainFile('foreign.vxm', filledBytes(500));
-    await expectLater(
-      MediaCipher.decryptToMemory(source: foreign, fileKey: key),
-      throwsA(isA<MalformedEnvelope>()),
-    );
-  });
-
-  test('rejects an unknown media format version', () async {
-    final source = plainFile('in.bin', filledBytes(100));
-    final encrypted = File('${work.path}/out.vxm');
-    await MediaCipher.encryptFile(
-      source: source,
-      destination: encrypted,
-      fileKey: key,
-    );
-    final bytes = encrypted.readAsBytesSync();
-    bytes[4] = 99;
-    encrypted.writeAsBytesSync(bytes);
-    await expectLater(
-      MediaCipher.decryptToMemory(source: encrypted, fileKey: key),
-      throwsA(isA<UnsupportedEnvelope>()),
-    );
-  });
-
-  test('rejects an out-of-range chunk size in the header', () async {
-    final source = plainFile('in.bin', filledBytes(100));
-    final encrypted = File('${work.path}/out.vxm');
-    await MediaCipher.encryptFile(
-      source: source,
-      destination: encrypted,
-      fileKey: key,
-    );
-    final bytes = encrypted.readAsBytesSync();
-    ByteData.sublistView(bytes).setUint32(8, 0xFFFFFFF, Endian.little);
-    encrypted.writeAsBytesSync(bytes);
-    await expectLater(
-      MediaCipher.decryptToMemory(source: encrypted, fileKey: key),
-      throwsA(isA<UnsupportedEnvelope>()),
-    );
-  });
-
-  test('leaves no partial file behind when the source disappears', () async {
-    final missing = File('${work.path}/nope.bin');
-    final encrypted = File('${work.path}/out.vxm');
-    await expectLater(
-      MediaCipher.encryptFile(
-        source: missing,
-        destination: encrypted,
-        fileKey: key,
-      ),
-      throwsA(anything),
-    );
-    expect(encrypted.existsSync(), isFalse);
+    await reader.close();
+    await expectLater(reader.read(0, 1), throwsA(isA<KeyUnavailable>()));
   });
 }

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0F0F0F</color>
+    <color name="enamel">#C9CEC8</color>
+    <!-- Same as Palette.ground in lib/ui/theme.dart, so nothing flashes on launch. -->
+    <color name="ground">#C9CEC8</color>
 </resources>

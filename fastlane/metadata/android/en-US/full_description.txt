@@ -1,0 +1,26 @@
+VaultX keeps passwords, photos and videos in an encrypted vault on your phone. There is no account and no server.
+
+<b>A lock that cannot be patched out</b>
+Eight wrong PINs and the PIN is finished. The app does not count them. Each try uses up a key in the Android keystore, and there are only eight. Fingerprint and face unlock work the same way: the keystore releases a key after a match, so there is no yes or no to fake.
+
+<b>Passwords</b>
+• Logins with notes and folders, search, and a password generator
+• A checkup for weak and reused passwords, done on the phone
+• An optional look-up in Have I Been Pwned that never sends the password
+• Encrypted backups
+• Copied passwords are cleared after 30 seconds
+
+<b>Photos and videos</b>
+• Encrypted one by one, with a key each
+• Videos play from the encrypted file, with no readable copy on the phone
+• Their own PIN, if you want one
+
+<b>If something goes wrong</b>
+• A recovery key on paper opens the vault if you forget the PIN
+• By default the vault is erased after eight wrong tries. You can turn that off.
+• An access log, with a photo after wrong tries if you allow it
+
+<b>Permissions</b>
+Internet is only for the leak check and the camera only for the photo after wrong tries. Both are off until you turn them on.
+
+VaultX has automated tests for its cryptography but no independent audit. What it cannot protect you from is written down in SECURITY.md in the source.

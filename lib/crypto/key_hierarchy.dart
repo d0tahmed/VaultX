@@ -5,16 +5,14 @@ import 'package:sodium/sodium_sumo.dart';
 
 import 'sodium_context.dart';
 
-/// Derives every working key from a single master data key (MDK).
+/// Derives every working key from a single master key.
 ///
-/// The MDK is random, 256-bit, and generated once when the vault is created.
-/// It is never derived from the user's secret — the secret only ever unwraps
-/// it. That indirection is what makes changing a PIN a single re-wrap instead
-/// of a full re-encryption of the vault, and it lets biometric unlock hold its
-/// own wrapped copy without ever learning the PIN.
+/// The master key is random, 256-bit, and generated once when the vault is
+/// created. It is never derived from the PIN — the PIN only ever unwraps it.
+/// That indirection makes changing a PIN a re-wrap instead of a re-encryption.
 ///
 /// Subkeys come from `crypto_kdf` (keyed BLAKE2b). Compromise of one subkey
-/// does not expose its siblings or the MDK.
+/// does not expose its siblings or the master key.
 final class KeyHierarchy {
   KeyHierarchy(this._masterKey);
 
@@ -22,9 +20,10 @@ final class KeyHierarchy {
   static const String _context = 'VaultX_1';
 
   static const int _vaultDataSubkey = 1;
-  static const int _mediaMasterSubkey = 2;
-  static const int _auditSubkey = 3;
-  static const int _searchIndexSubkey = 4;
+  static const int _mediaWrapSubkey = 2;
+  static const int _logSubkey = 3;
+  static const int _entrySubkey = 5;
+  static const int _fingerprintSubkey = 6;
 
   final SecureKey _masterKey;
 
@@ -33,38 +32,60 @@ final class KeyHierarchy {
   /// The raw master key. Callers must not persist this unwrapped.
   SecureKey get masterKey => _masterKey;
 
-  /// Protects the encrypted password/vault document.
+  /// Protects the vault document.
   SecureKey deriveVaultDataKey() => _derive(_vaultDataSubkey);
 
-  /// Root for per-file media keys. Prefer [deriveMediaFileKey].
-  SecureKey deriveMediaMasterKey() => _derive(_mediaMasterSubkey);
+  /// Wraps the media root key while no separate media PIN is set.
+  SecureKey deriveMediaWrapKey() => _derive(_mediaWrapSubkey);
 
-  /// Protects the tamper-evident audit log.
-  SecureKey deriveAuditKey() => _derive(_auditSubkey);
-
-  /// Protects the search index, which leaks structure if stored in the clear.
-  SecureKey deriveSearchIndexKey() => _derive(_searchIndexSubkey);
-
-  /// Returns a key unique to one media file.
-  ///
-  /// Computed as a keyed BLAKE2b of the file's identifier under the media
-  /// master key, so every file gets an independent key with nothing extra to
-  /// store, and recovering one file's key reveals nothing about any other.
-  SecureKey deriveMediaFileKey(String fileId) {
-    final mediaMaster = deriveMediaMasterKey();
-    Uint8List? digest;
+  /// X25519 pair for the access log. The public half lives in the keyring.
+  KeyPair deriveLogKeyPair() {
+    final seed = _derive(_logSubkey);
     try {
-      digest = _sodium.crypto.genericHash(
-        message: Uint8List.fromList(utf8.encode(fileId)),
-        key: mediaMaster,
-        outLen: _sodium.crypto.secretStream.keyBytes,
-      );
+      return _sodium.crypto.box.seedKeyPair(seed);
+    } finally {
+      seed.dispose();
+    }
+  }
+
+  /// Protects one entry's password and notes.
+  ///
+  /// These are sealed a second time inside the vault document, so unlocking
+  /// the vault brings names and usernames into memory but not passwords. Each
+  /// one is opened only when it is shown or copied.
+  SecureKey deriveEntryKey(String entryId) {
+    final root = _derive(_entrySubkey);
+    try {
+      return deriveNamed(root, entryId);
+    } finally {
+      root.dispose();
+    }
+  }
+
+  /// Keyed fingerprint used to spot reused passwords without opening them.
+  Uint8List fingerprint(Uint8List secret) {
+    final key = _derive(_fingerprintSubkey);
+    try {
+      return _sodium.crypto.genericHash(message: secret, key: key, outLen: 16);
+    } finally {
+      key.dispose();
+    }
+  }
+
+  /// Returns a key unique to [name], derived from [root].
+  ///
+  /// Nothing extra has to be stored, and recovering one derived key reveals
+  /// nothing about any other.
+  static SecureKey deriveNamed(SecureKey root, String name) {
+    final digest = _sodium.crypto.genericHash(
+      message: Uint8List.fromList(utf8.encode(name)),
+      key: root,
+      outLen: 32,
+    );
+    try {
       return SecureKey.fromList(_sodium, digest);
     } finally {
-      // The digest is key material sitting in an ordinary heap buffer; scrub it
-      // once SecureKey holds its own locked copy.
-      if (digest != null) digest.fillRange(0, digest.length, 0);
-      mediaMaster.dispose();
+      digest.fillRange(0, digest.length, 0);
     }
   }
 
@@ -72,7 +93,7 @@ final class KeyHierarchy {
     masterKey: _masterKey,
     context: _context,
     subkeyId: BigInt.from(subkeyId),
-    subkeyLen: _sodium.crypto.kdf.bytesMax >= 32 ? 32 : _sodium.crypto.kdf.bytesMax,
+    subkeyLen: 32,
   );
 
   /// Generates a fresh random master key for a brand-new vault.

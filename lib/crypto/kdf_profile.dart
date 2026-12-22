@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:sodium/sodium_sumo.dart';
 
 /// Argon2id cost parameters.
@@ -32,8 +34,15 @@ final class KdfProfile {
     label: 'interactive',
   );
 
-  /// 256 MiB. Default: comfortably survivable on modern phones, and expensive
-  /// enough that large-scale offline guessing is uneconomic.
+  /// 128 MiB. For mid-range phones.
+  static const standard = KdfProfile(
+    opsLimit: 3,
+    memLimitBytes: 128 * 1024 * 1024,
+    label: 'standard',
+  );
+
+  /// 256 MiB. Expensive enough that large-scale offline guessing is
+  /// uneconomic.
   static const balanced = KdfProfile(
     opsLimit: 4,
     memLimitBytes: 256 * 1024 * 1024,
@@ -47,7 +56,52 @@ final class KdfProfile {
     label: 'hardened',
   );
 
-  static const all = <KdfProfile>[interactive, balanced, hardened];
+  static const all = <KdfProfile>[interactive, standard, balanced, hardened];
+
+  /// Total work, for estimating one profile's time from another's.
+  int get _work => opsLimit * memLimitBytes;
+
+  /// Picks the strongest profile this phone can run in [budget].
+  ///
+  /// Measured rather than guessed from the model name. A profile may use at
+  /// most an eighth of [totalMemory], so unlocking never gets the app killed.
+  static Future<KdfProfile> calibrate(
+    SodiumSumo sodium, {
+    required int totalMemory,
+    Duration budget = const Duration(milliseconds: 900),
+  }) async {
+    final micros = await sodium.runIsolated<int>((_, _) {
+      final watch = Stopwatch()..start();
+      sodium.crypto.pwhash
+          .callRaw(
+            outLen: 32,
+            password: Int8List(8),
+            salt: Uint8List(sodium.crypto.pwhash.saltBytes),
+            opsLimit: interactive.opsLimit,
+            memLimit: interactive.memLimitBytes,
+            alg: CryptoPwhashAlgorithm.argon2id13,
+          )
+          .dispose();
+      return watch.elapsedMicroseconds;
+    });
+    return choose(
+      baseline: Duration(microseconds: micros),
+      totalMemory: totalMemory,
+      budget: budget,
+    );
+  }
+
+  static KdfProfile choose({
+    required Duration baseline,
+    required int totalMemory,
+    required Duration budget,
+  }) => all.lastWhere(
+    (profile) =>
+        profile.memLimitBytes <= totalMemory ~/ 8 &&
+        baseline.inMicroseconds * profile._work ~/ interactive._work <=
+            budget.inMicroseconds,
+    orElse: () => interactive,
+  );
 
   /// Rebuilds a profile from values read out of an envelope header.
   factory KdfProfile.fromStored({

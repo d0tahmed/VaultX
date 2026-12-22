@@ -12,9 +12,9 @@ void main() {
 
     final keys = [
       hierarchy.deriveVaultDataKey(),
-      hierarchy.deriveMediaMasterKey(),
-      hierarchy.deriveAuditKey(),
-      hierarchy.deriveSearchIndexKey(),
+      hierarchy.deriveMediaWrapKey(),
+      hierarchy.deriveLogKeyPair().secretKey,
+      hierarchy.deriveEntryKey('entry'),
     ];
     for (final key in keys) {
       addTearDown(key.dispose);
@@ -54,35 +54,30 @@ void main() {
     expect(a.extractBytes(), isNot(equals(b.extractBytes())));
   });
 
-  group('per-file media keys', () {
-    test('are deterministic for the same file id', () {
-      final hierarchy = KeyHierarchy(KeyHierarchy.generateMasterKey());
-      addTearDown(hierarchy.dispose);
-      final a = hierarchy.deriveMediaFileKey('file-a');
-      final b = hierarchy.deriveMediaFileKey('file-a');
-      addTearDown(a.dispose);
-      addTearDown(b.dispose);
-      expect(a.extractBytes(), b.extractBytes());
-    });
-
-    test('differ per file, so one leaked key exposes only one file', () {
-      final hierarchy = KeyHierarchy(KeyHierarchy.generateMasterKey());
-      addTearDown(hierarchy.dispose);
-      final a = hierarchy.deriveMediaFileKey('file-a');
-      final b = hierarchy.deriveMediaFileKey('file-b');
-      addTearDown(a.dispose);
-      addTearDown(b.dispose);
+  group('named keys', () {
+    test('are deterministic, distinct, and unlike their root', () {
+      final root = KeyHierarchy.generateMasterKey();
+      addTearDown(root.dispose);
+      final a = KeyHierarchy.deriveNamed(root, 'file-a');
+      final again = KeyHierarchy.deriveNamed(root, 'file-a');
+      final b = KeyHierarchy.deriveNamed(root, 'file-b');
+      for (final key in [a, again, b]) {
+        addTearDown(key.dispose);
+      }
+      expect(a.extractBytes(), again.extractBytes());
       expect(a.extractBytes(), isNot(equals(b.extractBytes())));
+      expect(a.extractBytes(), isNot(equals(root.extractBytes())));
     });
+  });
 
-    test('do not equal the media master key', () {
-      final hierarchy = KeyHierarchy(KeyHierarchy.generateMasterKey());
-      addTearDown(hierarchy.dispose);
-      final master = hierarchy.deriveMediaMasterKey();
-      final file = hierarchy.deriveMediaFileKey('file-a');
-      addTearDown(master.dispose);
-      addTearDown(file.dispose);
-      expect(file.extractBytes(), isNot(equals(master.extractBytes())));
-    });
+  test('fingerprints match only for equal passwords in the same vault', () {
+    final here = KeyHierarchy(KeyHierarchy.generateMasterKey());
+    final there = KeyHierarchy(KeyHierarchy.generateMasterKey());
+    addTearDown(here.dispose);
+    addTearDown(there.dispose);
+    final one = here.fingerprint(bytesOf('hunter2'));
+    expect(here.fingerprint(bytesOf('hunter2')), one);
+    expect(here.fingerprint(bytesOf('hunter3')), isNot(equals(one)));
+    expect(there.fingerprint(bytesOf('hunter2')), isNot(equals(one)));
   });
 }

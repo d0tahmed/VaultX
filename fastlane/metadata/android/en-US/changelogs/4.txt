@@ -1,0 +1,8 @@
+A rewrite with a new design and a new lock.
+
+• Eight tries, enforced by single-use keys in the Android keystore
+• Fingerprint and face unlock that cannot be skipped by patching the app
+• Photos and videos are now encrypted
+• Recovery key, passphrases and encrypted backups
+
+Version 4 installs next to version 3. Do not remove version 3 before your passwords are moved.

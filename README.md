@@ -1,216 +1,98 @@
 <p align="center">
-  <img src="assets/icon.png" width="120" alt="VaultX Logo" />
+  <img src="assets/icon.svg" width="96" alt="">
 </p>
 
 <h1 align="center">VaultX</h1>
 
-<p align="center">
-  <strong>Military-Grade Local Password &amp; Media Vault for Android</strong>
-</p>
+<p align="center">An offline vault for passwords, photos and videos on Android.</p>
+
+VaultX keeps everything on the phone. There is no account and no server, and
+nothing is sent anywhere unless you turn on the leak check.
 
 <p align="center">
-  <a href="#features"><img src="https://img.shields.io/badge/Encryption-AES--256-00E5FF?style=for-the-badge&logo=letsencrypt&logoColor=white" alt="AES-256" /></a>
-  <a href="#features"><img src="https://img.shields.io/badge/PBKDF2-100K%20Iterations-5BE9AD?style=for-the-badge&logo=keycdn&logoColor=white" alt="PBKDF2" /></a>
-  <a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-DAE2FD?style=for-the-badge" alt="License" /></a>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="24%" alt="The lock screen with its dial">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="24%" alt="Saved logins">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="24%" alt="One login, opened">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="24%" alt="The password checkup">
 </p>
 
-<p align="center">
-  <em>Your data never leaves your device. No servers. No cloud. No compromise.</em>
-</p>
+## What it does
 
----
+- Saves logins with notes and folders, and makes new passwords.
+- Encrypts photos and videos. Videos play straight from the encrypted file.
+- Finds weak and reused passwords on the phone. If you ask it to, it also looks
+  them up in Have I Been Pwned without sending the password.
+- Opens with a PIN, a passphrase, or a strong fingerprint or face.
+- Gives photos and videos their own PIN if you want one.
+- Makes encrypted backups of your passwords. Photos and videos are not included.
 
-## 📋 Table of Contents
+## How the lock works
 
-- [Overview](#overview)
-- [Why VaultX?](#why-vaultx)
-- [Features](#features)
-- [Security Architecture](#security-architecture)
-- [Tech Stack](#tech-stack)
-- [Getting Started](#getting-started)
-- [Project Structure](#project-structure)
-- [Contributing](#contributing)
-- [License](#license)
+Eight wrong PINs and the PIN is finished. That limit is not a counter in the
+app, because a counter can be patched out.
 
----
+When you set a PIN, VaultX puts eight keys into the Android keystore. Each can
+be used once. Every try needs an answer from one of them, and the key is
+destroyed as it answers. A changed copy of the app has the same eight keys and
+no way to get more.
 
-## Overview
+Fingerprint and face unlock follow the same idea. The keystore holds a key that
+it only uses after a match, so there is no yes or no for a patched app to fake.
 
-**VaultX** is an open-source, offline-first password and encrypted media manager built with Flutter. Unlike commercial cloud-based password managers, VaultX assumes your device will eventually fall into the hands of a malicious actor. It is engineered with a hybrid zero-knowledge architecture, aggressive RAM watchdogs, and physical threat mitigations to ensure your data survives — or self-destructs — on your terms.
+[SECURITY.md](SECURITY.md) has the details, and says plainly what VaultX cannot
+protect you from.
 
----
-
-## Why VaultX?
-
-Commercial cloud password managers protect you from remote hackers, but they fail against **physical threats**: the "Evil Maid" attack, a stolen unlocked phone, or forced coercion. VaultX is purpose-built for **physical threat modeling**.
-
-| Threat | Cloud Managers | VaultX |
-| :--- | :---: | :---: |
-| Server breach / data leak | ❌ Vulnerable | ✅ No server exists |
-| OS-level memory scraping | ❌ Plaintext in RAM | ✅ Aggressive RAM zeroing |
-| Brute-force PIN attacks | ⚠️ Lockout timer | ✅ Cryptographic shredding |
-| Physical device theft | ⚠️ Basic lock | ✅ Intruder selfie + self-destruct |
-| Root / Jailbreak bypass | ❌ Exposed keychain | ✅ Environment integrity check |
-
----
-
-## Features
-
-### 🔐 Password Manager
-- AES-256 encrypted local vault with categorized storage
-- Password strength analysis with real-time scoring
-- Breach detection via **Have I Been Pwned** k-Anonymity API
-- One-tap secure password generator (alphanumeric, symbols, custom length)
-- Auto-wipe clipboard after 15 seconds
-
-### 🖼️ Encrypted Media Vault
-- Separate PIN-protected media vault (photos & videos)
-- In-app secure player — decrypted media never touches the OS gallery
-- Files stored with randomized UUIDs + `.nomedia` OS blinding
-
-### 🛡️ Active Defense Systems
-- **Poison Pill** — Cryptographic shredding after 8 failed PIN attempts
-- **Honeypot** — Silent front-camera intruder selfie on 3rd failed attempt
-- **RAM Watchdog** — Session keys flushed the instant the app loses focus
-- **Environment Integrity** — Blocks access on rooted/compromised devices
-
-### 📊 Security Dashboard
-- Visual vault health overview with breach statistics
-- Password strength distribution charts
-- Actionable security recommendations
-
----
-
-## Security Architecture
-
-```
-┌─────────────────────────────────────────────────────┐
-│                    USER INPUT                       │
-│                  (6-digit PIN)                      │
-└──────────────────────┬──────────────────────────────┘
-                       │
-                       ▼
-        ┌──────────────────────────────┐
-        │    PBKDF2-HMAC-SHA256        │
-        │    100,000 iterations        │
-        │    + Device-local salt       │
-        └──────────────┬───────────────┘
-                       │
-                       ▼
-        ┌──────────────────────────────┐
-        │    AES-256-CBC Encryption    │
-        │    Key derived in real-time  │
-        │    Never persisted to disk   │
-        └──────────────┬───────────────┘
-                       │
-              ┌────────┴────────┐
-              ▼                 ▼
-     ┌──────────────┐  ┌──────────────┐
-     │  Passwords   │  │    Media     │
-     │  (JSON Blob) │  │  (AES Files) │
-     └──────────────┘  └──────────────┘
-```
-
-> **Zero-Knowledge Design:** The master AES key is never stored anywhere on the device. It is mathematically derived from your PIN + a local salt at runtime and evaporates from RAM the moment the app loses focus.
-
----
-
-## Tech Stack
-
-| Layer | Technology |
+| | |
 | :--- | :--- |
-| **Framework** | Flutter 3.x (Dart) |
-| **Encryption** | AES-256-CBC via `encrypt` + `pointycastle` |
-| **Key Derivation** | PBKDF2-HMAC-SHA256 (100K iterations) |
-| **Secure Storage** | Android Keystore via `flutter_secure_storage` |
-| **Authentication** | Biometric (fingerprint/face) via `local_auth` |
-| **Breach Detection** | Have I Been Pwned API (k-Anonymity) |
-| **UI** | Material 3 + Custom Design System ("Vaulted Horizon") |
+| Encryption | XChaCha20-Poly1305 |
+| PIN and passphrase | Argon2id, 64 to 512 MB, measured on your phone |
+| Library | libsodium, compiled from source with the app |
+| Try limit | Single-use keys in the Android keystore |
+| Recovery | A random 128-bit key that you write down |
 
----
+## Install
 
-## Getting Started
+Needs Android 8 or later. Android 12 or later is better, because older versions
+cannot make single-use keys and VaultX has to delete them itself.
 
-### Prerequisites
+If you have VaultX 3, read [docs/UPGRADING.md](docs/UPGRADING.md) first.
 
-- [Flutter SDK](https://flutter.dev/docs/get-started/install) ≥ 3.0.0
-- Android SDK ≥ 21 (Android 5.0+)
-- A physical Android device (recommended for camera & biometric features)
+## Build
 
-### Installation
+You need Flutter 3.47 or later, and the Android SDK with its NDK.
 
 ```bash
-# Clone the repository
 git clone https://github.com/d0tahmed/VaultX.git
 cd VaultX
-
-# Install dependencies
-flutter pub get
-
-# Run on a connected device
-flutter run
-```
-
-### Building a Release APK
-
-```bash
+flutter test
 flutter build apk --release
 ```
 
-The output APK will be located at `build/app/outputs/flutter-apk/app-release.apk`.
+To sign the APK, copy `android/key.properties.example` to
+`android/key.properties` and fill it in. Without that file the APK is unsigned.
 
----
+The 3D lock is a three.js scene in `tool/dial`. Its built page is checked in as
+`assets/dial/index.html`. To build it again:
 
-## Project Structure
-
-```
-vaultx/
-├── lib/
-│   ├── main.dart                 # App entry point
-│   ├── screens/
-│   │   ├── home_screen.dart      # Password vault list
-│   │   ├── dashboard_screen.dart # Security dashboard & analytics
-│   │   ├── media_vault_screen.dart # Encrypted media vault
-│   │   ├── settings_screen.dart  # App configuration
-│   │   ├── lock_screen.dart      # Biometric / PIN gate
-│   │   ├── pin_setup_screen.dart # First-time PIN creation
-│   │   ├── pin_entry_screen.dart # Media vault PIN entry
-│   │   └── main_shell.dart       # Bottom nav shell
-│   ├── services/
-│   │   ├── vault_provider.dart   # State management & encryption logic
-│   │   └── security_service.dart # Keystore, brute-force tracking, camera
-│   └── theme/
-│       └── app_theme.dart        # Design system tokens
-├── assets/
-│   └── icon.png                  # App icon
-├── android/                      # Android platform config
-├── pubspec.yaml                  # Dependencies
-└── README.md
+```bash
+cd tool/dial
+npm ci
+npm run build
 ```
 
----
+## Permissions
 
-## Contributing
+| Permission | Used for |
+| :--- | :--- |
+| Internet | The leak check. Off until you turn it on. |
+| Biometrics | Fingerprint and face unlock. |
+| Camera | A photo after wrong PINs. Off until you turn it on. |
+| Hide overlays | Stops other apps from drawing over the keypad. |
+| Network state, wake lock | Declared by the video player. They reveal nothing. |
 
-Contributions are welcome! Please follow these steps:
+## Licence
 
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
-3. **Commit** your changes (`git commit -m 'feat: add amazing feature'`)
-4. **Push** to the branch (`git push origin feature/amazing-feature`)
-5. **Open** a Pull Request
-
-Please ensure your code follows the existing style and passes `flutter analyze` before submitting.
-
----
-
-## License
-
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
-
----
-
-<p align="center">
-  Made with ❤️ by <a href="https://github.com/d0tahmed"><strong>d0tahmed</strong></a>
-</p>
+VaultX is under the [MIT licence](LICENSE). The typefaces are
+[Archivo](assets/licenses/Archivo.txt) and
+[B612 Mono](assets/licenses/B612Mono.txt), both under the SIL Open Font License.
+three.js is under the MIT licence and libsodium under the ISC licence.

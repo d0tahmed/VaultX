@@ -1,0 +1,17 @@
+{
+  "name": "vaultx-dial",
+  "private": true,
+  "description": "The 3D lock shown on VaultX's lock screen",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "stills": "node stills.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}
